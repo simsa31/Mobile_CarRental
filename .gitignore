@@ -1,15 +1,18 @@
+# Android Studio a IDE
+.idea/
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.gradle/
 local.properties
+
+# Sestavení (build)
+/build
+/app/build
+/captures
+.cxx/
+*.apk
+*.aab
+*.dex
+
+# Systémové soubory
+.DS_Store
+Thumbs.db
