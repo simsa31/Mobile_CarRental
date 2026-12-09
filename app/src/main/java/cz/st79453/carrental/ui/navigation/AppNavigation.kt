@@ -1,12 +1,9 @@
 package cz.st79453.carrental.ui.navigation
 
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -21,10 +18,8 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,10 +31,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import cz.st79453.carrental.ui.screens.AddVehicleScreen
 import cz.st79453.carrental.ui.screens.CatalogScreen
-import cz.st79453.carrental.viewmodel.VehicleDetailViewModel.Companion.VEHICLE_ID_ARG
-import cz.st79453.carrental.ui.screens.VehicleDetailScreen
+import cz.st79453.carrental.ui.screens.ProfileScreen
 import cz.st79453.carrental.ui.screens.RentalsScreen
+import cz.st79453.carrental.ui.screens.VehicleDetailScreen
+import cz.st79453.carrental.viewmodel.VehicleDetailViewModel.Companion.VEHICLE_ID_ARG
 
 // Definice hlavních tras (obrazovek) pro spodní navigační lištu
 enum class AppRoute(val route: String, val label: String, val icon: ImageVector) {
@@ -51,6 +48,9 @@ enum class AppRoute(val route: String, val label: String, val icon: ImageVector)
 // Detail vozidla – trasa s argumentem vehicleId (např. "vehicle/3")
 private const val VEHICLE_DETAIL_ROUTE = "vehicle/{$VEHICLE_ID_ARG}"
 private fun vehicleDetailRoute(vehicleId: Int) = "vehicle/$vehicleId"
+
+// Formulář pro přidání vozidla (otevírá se z Profilu)
+private const val ADD_VEHICLE_ROUTE = "add_vehicle"
 
 // Výška spodní lišty bez systémové navigace telefonu
 private val BOTTOM_BAR_HEIGHT = 64.dp
@@ -126,36 +126,19 @@ fun AppNavigation() {
                     RentalsScreen()
                 }
                 composable(AppRoute.PROFILE.route) {
-                    PlaceholderScreen("Profil – doplníme v dalším kroku")
+                    ProfileScreen(onAddVehicle = { navController.navigate(ADD_VEHICLE_ROUTE) })
+                }
+                composable(ADD_VEHICLE_ROUTE) {
+                    AddVehicleScreen(onBack = { navController.popBackStack() })
                 }
                 composable(
                     route = VEHICLE_DETAIL_ROUTE,
                     arguments = listOf(navArgument(VEHICLE_ID_ARG) { type = NavType.IntType })
-                ) { entry ->
-                    val vehicleId = entry.arguments?.getInt(VEHICLE_ID_ARG) ?: 0
-                    VehicleDetailScreen(
-                        // vehicleId si přečte VehicleDetailViewModel sám ze SavedStateHandle
-                        onBack = { navController.popBackStack() }
-                    )
+                ) {
+                    // vehicleId si přečte VehicleDetailViewModel sám ze SavedStateHandle
+                    VehicleDetailScreen(onBack = { navController.popBackStack() })
                 }
             }
-        }
-    }
-}
-
-// Dočasná obrazovka pro části, které ještě nejsou hotové
-@Composable
-private fun PlaceholderScreen(text: String, onBack: (() -> Unit)? = null) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text)
-        if (onBack != null) {
-            TextButton(onClick = onBack) { Text("Zpět") }
         }
     }
 }
