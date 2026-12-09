@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cz.st79453.carrental.ui.screens.CatalogScreen
 import cz.st79453.carrental.viewmodel.MainViewModel
+import cz.st79453.carrental.ui.screens.VehicleDetailScreen
 
 // Definice hlavních tras (obrazovek) pro spodní navigační lištu
 enum class AppRoute(val route: String, val label: String, val icon: ImageVector) {
@@ -133,8 +134,9 @@ fun AppNavigation(viewModel: MainViewModel) {
                     arguments = listOf(navArgument(VEHICLE_ID_ARG) { type = NavType.IntType })
                 ) { entry ->
                     val vehicleId = entry.arguments?.getInt(VEHICLE_ID_ARG) ?: 0
-                    PlaceholderScreen(
-                        text = "Detail vozidla č. $vehicleId – doplníme v dalším kroku",
+                    VehicleDetailScreen(
+                        viewModel = viewModel,
+                        vehicleId = vehicleId,
                         onBack = { navController.popBackStack() }
                     )
                 }
