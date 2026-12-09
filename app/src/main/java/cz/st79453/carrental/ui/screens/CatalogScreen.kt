@@ -44,16 +44,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.st79453.carrental.data.DataSeeder
 import cz.st79453.carrental.ui.theme.CarRentalAppTheme
 import cz.st79453.carrental.viewmodel.CatalogUiState
-import cz.st79453.carrental.viewmodel.MainViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cz.st79453.carrental.viewmodel.CatalogViewModel
 import cz.st79453.carrental.viewmodel.VehicleItem
 
 // Obrazovka katalogu: vezme stav z ViewModelu a předá ho bezstavové části níže
 @Composable
 fun CatalogScreen(
-    viewModel: MainViewModel,
-    onVehicleClick: (Int) -> Unit
+    onVehicleClick: (Int) -> Unit,
+    // viewModel() vytvoří CatalogViewModel (nebo vrátí už existující) pro tuto obrazovku
+    viewModel: CatalogViewModel = viewModel()
 ) {
-    val state by viewModel.catalogState.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     CatalogContent(
         state = state,
         onSearchQueryChange = viewModel::onSearchQueryChange,

@@ -10,22 +10,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.st79453.carrental.ui.navigation.AppNavigation
 import cz.st79453.carrental.ui.theme.CarRentalAppTheme
-import cz.st79453.carrental.viewmodel.MainViewModel
+import cz.st79453.carrental.viewmodel.ThemeViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            // ViewModel přežije otočení displeje, data se tedy nenačítají znovu
-            val viewModel: MainViewModel = viewModel()
-            val appData by viewModel.appData.collectAsStateWithLifecycle()
+            // Malý ViewModel jen pro téma; data načítá CarRentalApplication při startu
+            val themeViewModel: ThemeViewModel = viewModel()
+            val isDarkTheme by themeViewModel.isDarkTheme.collectAsStateWithLifecycle()
 
             // Tmavý režim: ruční volba z JSONu, jinak podle nastavení systému
-            val darkTheme = appData?.isDarkTheme ?: isSystemInDarkTheme()
+            val darkTheme = isDarkTheme ?: isSystemInDarkTheme()
 
             CarRentalAppTheme(darkTheme = darkTheme) {
-                AppNavigation(viewModel)
+                AppNavigation()
             }
         }
     }

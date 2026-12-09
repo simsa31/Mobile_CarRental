@@ -67,7 +67,8 @@ import cz.st79453.carrental.ui.formatRate
 import cz.st79453.carrental.ui.formatRating
 import cz.st79453.carrental.viewmodel.DetailEvent
 import cz.st79453.carrental.viewmodel.DetailUiState
-import cz.st79453.carrental.viewmodel.MainViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cz.st79453.carrental.viewmodel.VehicleDetailViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -76,20 +77,17 @@ import java.time.ZoneOffset
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VehicleDetailScreen(
-    viewModel: MainViewModel,
-    vehicleId: Int,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    // ViewModel si vehicleId přečte sám z argumentu navigace (SavedStateHandle)
+    viewModel: VehicleDetailViewModel = viewModel()
 ) {
-    // Při otevření (nebo změně vehicleId) předvyplníme formulář
-    LaunchedEffect(vehicleId) { viewModel.openVehicleDetail(vehicleId) }
-
-    val state by viewModel.detailState.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showSuccessDialog by rememberSaveable { mutableStateOf(false) }
 
     // Jednorázové události z ViewModelu: chyba -> Snackbar, úspěch -> dialog
     LaunchedEffect(Unit) {
-        viewModel.detailEvents.collect { event ->
+        viewModel.events.collect { event ->
             when (event) {
                 is DetailEvent.Error -> snackbarHostState.showSnackbar(event.message)
                 DetailEvent.Reserved -> showSuccessDialog = true
@@ -116,7 +114,7 @@ fun VehicleDetailScreen(
         val vehicle = state.vehicle
         when {
             // Dokud ViewModel nepřepne formulář na tohle auto, ukazujeme načítání
-            state.isLoading || state.form.vehicleId != vehicleId ->
+            state.isLoading ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -154,7 +152,7 @@ fun VehicleDetailScreen(
 private fun DetailContent(
     state: DetailUiState,
     vehicle: Vehicle,
-    viewModel: MainViewModel,
+    viewModel: VehicleDetailViewModel,
     modifier: Modifier = Modifier
 ) {
     Column(

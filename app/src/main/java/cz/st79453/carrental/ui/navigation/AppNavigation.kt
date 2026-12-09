@@ -37,7 +37,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cz.st79453.carrental.ui.screens.CatalogScreen
-import cz.st79453.carrental.viewmodel.MainViewModel
+import cz.st79453.carrental.viewmodel.VehicleDetailViewModel.Companion.VEHICLE_ID_ARG
 import cz.st79453.carrental.ui.screens.VehicleDetailScreen
 
 // Definice hlavních tras (obrazovek) pro spodní navigační lištu
@@ -48,7 +48,6 @@ enum class AppRoute(val route: String, val label: String, val icon: ImageVector)
 }
 
 // Detail vozidla – trasa s argumentem vehicleId (např. "vehicle/3")
-private const val VEHICLE_ID_ARG = "vehicleId"
 private const val VEHICLE_DETAIL_ROUTE = "vehicle/{$VEHICLE_ID_ARG}"
 private fun vehicleDetailRoute(vehicleId: Int) = "vehicle/$vehicleId"
 
@@ -59,7 +58,7 @@ private val BOTTOM_BAR_HEIGHT = 64.dp
 // Na výšku je lišta dole (nižší než výchozí), na šířku je to úzký pruh vlevo (NavigationRail),
 // aby nezabírala už tak malou výšku displeje.
 @Composable
-fun AppNavigation(viewModel: MainViewModel) {
+fun AppNavigation() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -119,7 +118,6 @@ fun AppNavigation(viewModel: MainViewModel) {
             ) {
                 composable(AppRoute.CATALOG.route) {
                     CatalogScreen(
-                        viewModel = viewModel,
                         onVehicleClick = { vehicleId -> navController.navigate(vehicleDetailRoute(vehicleId)) }
                     )
                 }
@@ -135,8 +133,7 @@ fun AppNavigation(viewModel: MainViewModel) {
                 ) { entry ->
                     val vehicleId = entry.arguments?.getInt(VEHICLE_ID_ARG) ?: 0
                     VehicleDetailScreen(
-                        viewModel = viewModel,
-                        vehicleId = vehicleId,
+                        // vehicleId si přečte VehicleDetailViewModel sám ze SavedStateHandle
                         onBack = { navController.popBackStack() }
                     )
                 }
