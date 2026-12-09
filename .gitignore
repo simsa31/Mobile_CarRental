@@ -16,3 +16,6 @@ local.properties
 # Systémové soubory
 .DS_Store
 Thumbs.db
+
+# Kotlin cache (Kotlin 2.x)
+.kotlin/
