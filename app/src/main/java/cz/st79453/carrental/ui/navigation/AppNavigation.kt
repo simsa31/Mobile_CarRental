@@ -39,6 +39,7 @@ import androidx.navigation.navArgument
 import cz.st79453.carrental.ui.screens.CatalogScreen
 import cz.st79453.carrental.viewmodel.VehicleDetailViewModel.Companion.VEHICLE_ID_ARG
 import cz.st79453.carrental.ui.screens.VehicleDetailScreen
+import cz.st79453.carrental.ui.screens.RentalsScreen
 
 // Definice hlavních tras (obrazovek) pro spodní navigační lištu
 enum class AppRoute(val route: String, val label: String, val icon: ImageVector) {
@@ -122,7 +123,7 @@ fun AppNavigation() {
                     )
                 }
                 composable(AppRoute.RENTALS.route) {
-                    PlaceholderScreen("Moje výpůjčky – doplníme v dalším kroku")
+                    RentalsScreen()
                 }
                 composable(AppRoute.PROFILE.route) {
                     PlaceholderScreen("Profil – doplníme v dalším kroku")
