@@ -4,44 +4,29 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cz.st79453.carrental.ui.navigation.AppNavigation
 import cz.st79453.carrental.ui.theme.CarRentalAppTheme
+import cz.st79453.carrental.viewmodel.MainViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CarRentalAppTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+            // ViewModel přežije otočení displeje, data se tedy nenačítají znovu
+            val viewModel: MainViewModel = viewModel()
+            val appData by viewModel.appData.collectAsStateWithLifecycle()
+
+            // Tmavý režim: ruční volba z JSONu, jinak podle nastavení systému
+            val darkTheme = appData?.isDarkTheme ?: isSystemInDarkTheme()
+
+            CarRentalAppTheme(darkTheme = darkTheme) {
+                AppNavigation(viewModel)
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    CarRentalAppTheme {
-        Greeting("Android")
     }
 }
