@@ -90,7 +90,7 @@ fun VehicleDetailScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is DetailEvent.Error -> snackbarHostState.showSnackbar(event.message)
-                DetailEvent.Reserved -> showSuccessDialog = true
+                DetailEvent.Saved -> showSuccessDialog = true
             }
         }
     }
@@ -98,7 +98,16 @@ fun VehicleDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.vehicle?.let { "${it.brand} ${it.model}" } ?: "Detail vozidla") },
+                title = {
+                    val name = state.vehicle?.let { "${it.brand} ${it.model}" }
+                    Text(
+                        when {
+                            state.isEditing -> "Úprava výpůjčky"
+                            name != null -> name
+                            else -> "Detail vozidla"
+                        }
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zpět")
@@ -136,7 +145,7 @@ fun VehicleDetailScreen(
     if (showSuccessDialog) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Rezervace vytvořena") },
+            title = { Text(if (state.isEditing) "Změny uloženy" else "Rezervace vytvořena") },
             text = { Text("Výpůjčku najdete v záložce Výpůjčky.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -232,11 +241,11 @@ private fun DetailContent(
         }
 
         Button(
-            onClick = viewModel::reserve,
+            onClick = viewModel::save,
             enabled = state.canReserve,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Rezervovat")
+            Text(if (state.isEditing) "Uložit změny" else "Rezervovat")
         }
     }
 }

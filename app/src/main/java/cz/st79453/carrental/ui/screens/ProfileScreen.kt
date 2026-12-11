@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,7 +58,7 @@ import cz.st79453.carrental.viewmodel.ProfileViewModel
 // Obrazovka Profil: údaje zákazníka, statistika, tmavý režim a správa dat
 @Composable
 fun ProfileScreen(
-    onAddVehicle: () -> Unit,
+    onManageVehicles: () -> Unit,
     viewModel: ProfileViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,7 +83,7 @@ fun ProfileScreen(
                 state = state,
                 customer = customer,
                 viewModel = viewModel,
-                onAddVehicle = onAddVehicle,
+                onManageVehicles = onManageVehicles,
                 onResetClick = { showResetDialog = true },
                 modifier = Modifier.padding(padding)
             )
@@ -114,7 +114,7 @@ private fun ProfileContent(
     state: ProfileUiState,
     customer: Customer,
     viewModel: ProfileViewModel,
-    onAddVehicle: () -> Unit,
+    onManageVehicles: () -> Unit,
     onResetClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -150,10 +150,10 @@ private fun ProfileContent(
 
         // Správa – mimo hlavní zákaznický tok, proto až na konci
         Text("Správa", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = onAddVehicle, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Add, contentDescription = null)
+        OutlinedButton(onClick = onManageVehicles, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.DirectionsCar, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Přidat nové vozidlo")
+            Text("Správa vozidel")
         }
         TextButton(onClick = onResetClick, modifier = Modifier.fillMaxWidth()) {
             Text("Obnovit ukázková data", color = MaterialTheme.colorScheme.error)

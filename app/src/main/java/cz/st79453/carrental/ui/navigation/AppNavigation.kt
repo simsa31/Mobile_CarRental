@@ -31,12 +31,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import cz.st79453.carrental.ui.screens.AddVehicleScreen
 import cz.st79453.carrental.ui.screens.CatalogScreen
+import cz.st79453.carrental.ui.screens.ManageVehiclesScreen
 import cz.st79453.carrental.ui.screens.ProfileScreen
 import cz.st79453.carrental.ui.screens.RentalsScreen
 import cz.st79453.carrental.ui.screens.VehicleDetailScreen
+import cz.st79453.carrental.ui.screens.VehicleFormScreen
+import cz.st79453.carrental.viewmodel.VehicleDetailViewModel.Companion.RENTAL_ID_ARG
 import cz.st79453.carrental.viewmodel.VehicleDetailViewModel.Companion.VEHICLE_ID_ARG
+import cz.st79453.carrental.viewmodel.VehicleFormViewModel.Companion.VEHICLE_FORM_ID_ARG
 
 // Definice hlavních tras (obrazovek) pro spodní navigační lištu
 enum class AppRoute(val route: String, val label: String, val icon: ImageVector) {
@@ -49,8 +52,17 @@ enum class AppRoute(val route: String, val label: String, val icon: ImageVector)
 private const val VEHICLE_DETAIL_ROUTE = "vehicle/{$VEHICLE_ID_ARG}"
 private fun vehicleDetailRoute(vehicleId: Int) = "vehicle/$vehicleId"
 
-// Formulář pro přidání vozidla (otevírá se z Profilu)
-private const val ADD_VEHICLE_ROUTE = "add_vehicle"
+// Správa vozidel (otevírá se z Profilu)
+private const val MANAGE_VEHICLES_ROUTE = "manage_vehicles"
+
+// Formulář vozidla s nepovinným argumentem: "vehicle_form" = nové, "vehicle_form?vehicleId=3" = úprava
+private const val VEHICLE_FORM_ROUTE = "vehicle_form?$VEHICLE_FORM_ID_ARG={$VEHICLE_FORM_ID_ARG}"
+private fun vehicleFormRoute(vehicleId: Int? = null) =
+    if (vehicleId == null) "vehicle_form" else "vehicle_form?$VEHICLE_FORM_ID_ARG=$vehicleId"
+
+// Úprava nadcházející výpůjčky – stejná obrazovka jako Detail vozidla, jen s argumentem rentalId
+private const val RENTAL_EDIT_ROUTE = "rental_edit/{$RENTAL_ID_ARG}"
+private fun rentalEditRoute(rentalId: Int) = "rental_edit/$rentalId"
 
 // Výška spodní lišty bez systémové navigace telefonu
 private val BOTTOM_BAR_HEIGHT = 64.dp
@@ -123,13 +135,34 @@ fun AppNavigation() {
                     )
                 }
                 composable(AppRoute.RENTALS.route) {
-                    RentalsScreen()
+                    RentalsScreen(onEditRental = { rentalId -> navController.navigate(rentalEditRoute(rentalId)) })
                 }
                 composable(AppRoute.PROFILE.route) {
-                    ProfileScreen(onAddVehicle = { navController.navigate(ADD_VEHICLE_ROUTE) })
+                    ProfileScreen(onManageVehicles = { navController.navigate(MANAGE_VEHICLES_ROUTE) })
                 }
-                composable(ADD_VEHICLE_ROUTE) {
-                    AddVehicleScreen(onBack = { navController.popBackStack() })
+                composable(MANAGE_VEHICLES_ROUTE) {
+                    ManageVehiclesScreen(
+                        onBack = { navController.popBackStack() },
+                        onAddVehicle = { navController.navigate(vehicleFormRoute()) },
+                        onEditVehicle = { vehicleId -> navController.navigate(vehicleFormRoute(vehicleId)) }
+                    )
+                }
+                composable(
+                    route = VEHICLE_FORM_ROUTE,
+                    // Nepovinný argument: když chybí, použije se -1 = nové vozidlo
+                    arguments = listOf(navArgument(VEHICLE_FORM_ID_ARG) {
+                        type = NavType.IntType
+                        defaultValue = -1
+                    })
+                ) {
+                    VehicleFormScreen(onBack = { navController.popBackStack() })
+                }
+                composable(
+                    route = RENTAL_EDIT_ROUTE,
+                    arguments = listOf(navArgument(RENTAL_ID_ARG) { type = NavType.IntType })
+                ) {
+                    // Stejná obrazovka jako rezervace; ViewModel podle rentalId pozná, že jde o úpravu
+                    VehicleDetailScreen(onBack = { navController.popBackStack() })
                 }
                 composable(
                     route = VEHICLE_DETAIL_ROUTE,

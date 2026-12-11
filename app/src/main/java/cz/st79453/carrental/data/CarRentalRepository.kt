@@ -27,7 +27,7 @@ sealed interface OperationResult {
 }
 
 // Repozitář
-// Všechna data drží v paměti jako StateFlow a po každé změně je uloží do JSON souboru
+// Všechna data drží v paměti jako StateFlow a po každé změně je uloží do JSON souboru.
 class CarRentalRepository(context: Context) {
 
     private val file = File(context.filesDir, FILE_NAME)
@@ -96,15 +96,38 @@ class CarRentalRepository(context: Context) {
     private fun overlaps(r: Rental, start: LocalDateTime, end: LocalDateTime) =
         start < r.endDateTime && end > r.startDateTime
 
-    fun isVehicleAvailable(data: AppData, vehicleId: Int, start: LocalDateTime, end: LocalDateTime) =
-        data.rentals.none { it.vehicleId == vehicleId && overlaps(it, start, end) }
+    // ignoreRentalId = výpůjčka, kterou právě upravujeme; sama se sebou kolidovat nemá
+    fun isVehicleAvailable(
+        data: AppData,
+        vehicleId: Int,
+        start: LocalDateTime,
+        end: LocalDateTime,
+        ignoreRentalId: Int? = null
+    ) = data.rentals.none {
+        it.id != ignoreRentalId && it.vehicleId == vehicleId && overlaps(it, start, end)
+    }
 
-    fun isDriverAvailable(data: AppData, driverId: Int, start: LocalDateTime, end: LocalDateTime) =
-        data.rentals.none { it.driverId == driverId && overlaps(it, start, end) }
+    fun isDriverAvailable(
+        data: AppData,
+        driverId: Int,
+        start: LocalDateTime,
+        end: LocalDateTime,
+        ignoreRentalId: Int? = null
+    ) = data.rentals.none {
+        it.id != ignoreRentalId && it.driverId == driverId && overlaps(it, start, end)
+    }
 
     // Řidiči volní ve zvoleném termínu (pro výběr v detailu vozidla)
-    fun availableDrivers(data: AppData, start: LocalDateTime, end: LocalDateTime): List<Driver> =
-        data.drivers.filter { isDriverAvailable(data, it.id, start, end) }
+    fun availableDrivers(
+        data: AppData,
+        start: LocalDateTime,
+        end: LocalDateTime,
+        ignoreRentalId: Int? = null
+    ): List<Driver> = data.drivers.filter { isDriverAvailable(data, it.id, start, end, ignoreRentalId) }
+
+    // Vozidlo má probíhající nebo budoucí výpůjčku -> nejde smazat
+    fun hasUpcomingRentals(data: AppData, vehicleId: Int, now: LocalDateTime = LocalDateTime.now()) =
+        data.rentals.any { it.vehicleId == vehicleId && it.endDateTime > now }
 
     // Je vozidlo volné právě teď? (štítek „Dostupné“ v katalogu)
     fun isVehicleFreeNow(data: AppData, vehicleId: Int, now: LocalDateTime = LocalDateTime.now()) =
@@ -128,19 +151,13 @@ class CarRentalRepository(context: Context) {
         val vehicle = data.vehicles.find { it.id == vehicleId }
         val driver = driverId?.let { id -> data.drivers.find { it.id == id } }
         val customer = currentCustomer(data)
-        val currentHour = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS)
+        val termError = if (vehicle != null) validateTerm(data, vehicle, driver, start, end) else null
 
         when {
             vehicle == null -> error("Vozidlo nebylo nalezeno.")
             customer == null -> error("Není přihlášený žádný zákazník.")
             driverId != null && driver == null -> error("Řidič nebyl nalezen.")
-            start < currentHour -> error("Začátek výpůjčky nemůže být v minulosti.")
-            Duration.between(start, end).toHours() < 1 ->
-                error("Konec výpůjčky musí být alespoň o hodinu později než začátek.")
-            !isVehicleAvailable(data, vehicle.id, start, end) ->
-                error("Toto vozidlo je ve zvoleném termínu již rezervované.")
-            driver != null && !isDriverAvailable(data, driver.id, start, end) ->
-                error("Vybraný řidič má ve zvoleném termínu již jinou zakázku.")
+            termError != null -> error(termError)
             else -> {
                 val rental = Rental(
                     id = (data.rentals.maxOfOrNull { it.id } ?: 0) + 1,
@@ -155,6 +172,65 @@ class CarRentalRepository(context: Context) {
                     totalPrice = calculatePrice(vehicle, driver, start, end)
                 )
                 ok(data.copy(rentals = data.rentals + rental))
+            }
+        }
+    }
+
+    // Společná kontrola termínu pro novou i upravovanou výpůjčku (null = v pořádku)
+    private fun validateTerm(
+        data: AppData,
+        vehicle: Vehicle,
+        driver: Driver?,
+        start: LocalDateTime,
+        end: LocalDateTime,
+        ignoreRentalId: Int? = null
+    ): String? {
+        val currentHour = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS)
+        return when {
+            start < currentHour -> "Začátek výpůjčky nemůže být v minulosti."
+            Duration.between(start, end).toHours() < 1 ->
+                "Konec výpůjčky musí být alespoň o hodinu později než začátek."
+            !isVehicleAvailable(data, vehicle.id, start, end, ignoreRentalId) ->
+                "Toto vozidlo je ve zvoleném termínu již rezervované."
+            driver != null && !isDriverAvailable(data, driver.id, start, end, ignoreRentalId) ->
+                "Vybraný řidič má ve zvoleném termínu již jinou zakázku."
+            else -> null
+        }
+    }
+
+    // Úprava nadcházející výpůjčky: nový termín a/nebo řidič, cena se přepočítá.
+    // Kolize se kontrolují stejně jako u nové výpůjčky, jen se ignoruje ona sama.
+    suspend fun updateRental(
+        rentalId: Int,
+        driverId: Int?,
+        start: LocalDateTime,
+        end: LocalDateTime
+    ): OperationResult = update { data ->
+        val rental = data.rentals.find { it.id == rentalId }
+        val vehicle = rental?.let { r -> data.vehicles.find { it.id == r.vehicleId } }
+        val driver = driverId?.let { id -> data.drivers.find { it.id == id } }
+
+        when {
+            rental == null -> error("Výpůjčka nebyla nalezena.")
+            rental.customerId != data.loggedInCustomerId -> error("Tato výpůjčka nepatří vám.")
+            rental.status() != RentalStatus.PLANNED -> error("Upravit lze pouze nadcházející výpůjčku.")
+            vehicle == null -> error("Vozidlo této výpůjčky už neexistuje.")
+            driverId != null && driver == null -> error("Řidič nebyl nalezen.")
+            else -> {
+                val termError = validateTerm(data, vehicle, driver, start, end, ignoreRentalId = rentalId)
+                if (termError != null) {
+                    error(termError)
+                } else {
+                    val updated = rental.copy(
+                        vehicleInfo = vehicle.displayName,
+                        driverId = driver?.id,
+                        driverName = driver?.fullName ?: Rental.NO_DRIVER,
+                        startDateTime = start,
+                        endDateTime = end,
+                        totalPrice = calculatePrice(vehicle, driver, start, end)
+                    )
+                    ok(data.copy(rentals = data.rentals.map { if (it.id == rentalId) updated else it }))
+                }
             }
         }
     }
@@ -197,6 +273,31 @@ class CarRentalRepository(context: Context) {
 
     // ---------- Vozidla ----------
 
+    // Společná kontrola pro nové i upravované vozidlo (null = v pořádku).
+    // ignoreVehicleId = upravované vozidlo, jeho vlastní SPZ se za duplicitu nepovažuje.
+    private fun validateVehicle(
+        data: AppData,
+        plate: String,
+        brand: String,
+        model: String,
+        category: String,
+        hourRate: Double?,
+        ignoreVehicleId: Int? = null
+    ): String? {
+        val plateKey = plate.replace(" ", "")
+        return when {
+            listOf(plate, brand, model, category).any { it.isBlank() } ->
+                "Všechna pole formuláře musí být vyplněna."
+            !Validators.isValidLicensePlate(plate) ->
+                "SPZ nemá platný formát (očekáváno např. 1AB 2345)."
+            hourRate == null || hourRate <= 0 ->
+                "Hodinová sazba musí být kladné číslo větší než 0."
+            data.vehicles.any { it.id != ignoreVehicleId && it.licensePlate.replace(" ", "") == plateKey } ->
+                "Vozidlo s touto SPZ už existuje."
+            else -> null
+        }
+    }
+
     suspend fun addVehicle(
         licensePlate: String,
         brand: String,
@@ -205,26 +306,73 @@ class CarRentalRepository(context: Context) {
         hourRate: Double?
     ): OperationResult = update { data ->
         val plate = Validators.normalizeLicensePlate(licensePlate)
+        val validationError = validateVehicle(data, plate, brand, model, category, hourRate)
+        if (validationError != null || hourRate == null) {
+            error(validationError ?: "Neplatná sazba.")
+        } else {
+            // Nové ID nesmí kolidovat ani se smazaným vozidlem, na které odkazuje historie výpůjček
+            val maxUsedId = maxOf(data.vehicles.maxOfOrNull { it.id } ?: 0, data.rentals.maxOfOrNull { it.vehicleId } ?: 0)
+            val vehicle = Vehicle(
+                id = maxUsedId + 1,
+                licensePlate = plate,
+                brand = brand.trim(),
+                model = model.trim(),
+                category = category.trim(),
+                hourRate = hourRate
+            )
+            ok(data.copy(vehicles = data.vehicles + vehicle))
+        }
+    }
+
+    // Úprava vozidla. Ceny už vytvořených výpůjček se nemění (platí sazba z doby rezervace),
+    // ale u neukončených výpůjček se aktualizuje popis vozidla (např. nová SPZ).
+    suspend fun updateVehicle(
+        vehicleId: Int,
+        licensePlate: String,
+        brand: String,
+        model: String,
+        category: String,
+        hourRate: Double?
+    ): OperationResult = update { data ->
+        val existing = data.vehicles.find { it.id == vehicleId }
+        val plate = Validators.normalizeLicensePlate(licensePlate)
+        val validationError = validateVehicle(data, plate, brand, model, category, hourRate, ignoreVehicleId = vehicleId)
         when {
-            listOf(plate, brand, model, category).any { it.isBlank() } ->
-                error("Všechna pole formuláře musí být vyplněna.")
-            !Validators.isValidLicensePlate(plate) ->
-                error("SPZ nemá platný formát (očekáváno např. 1AB 2345).")
-            hourRate == null || hourRate <= 0 ->
-                error("Hodinová sazba musí být kladné číslo větší než 0.")
-            data.vehicles.any { it.licensePlate.replace(" ", "") == plate.replace(" ", "") } ->
-                error("Vozidlo s touto SPZ už existuje.")
+            existing == null -> error("Vozidlo nebylo nalezeno.")
+            validationError != null || hourRate == null -> error(validationError ?: "Neplatná sazba.")
             else -> {
-                val vehicle = Vehicle(
-                    id = (data.vehicles.maxOfOrNull { it.id } ?: 0) + 1,
+                val updated = existing.copy(
                     licensePlate = plate,
                     brand = brand.trim(),
                     model = model.trim(),
                     category = category.trim(),
                     hourRate = hourRate
                 )
-                ok(data.copy(vehicles = data.vehicles + vehicle))
+                val now = LocalDateTime.now()
+                ok(
+                    data.copy(
+                        vehicles = data.vehicles.map { if (it.id == vehicleId) updated else it },
+                        rentals = data.rentals.map {
+                            if (it.vehicleId == vehicleId && it.endDateTime > now) {
+                                it.copy(vehicleInfo = updated.displayName)
+                            } else {
+                                it
+                            }
+                        }
+                    )
+                )
             }
+        }
+    }
+
+    // Smazat lze jen vozidlo bez probíhajících a budoucích výpůjček.
+    // Ukončené výpůjčky v historii zůstanou (mají uložený popis vozidla ve vehicleInfo).
+    suspend fun deleteVehicle(vehicleId: Int): OperationResult = update { data ->
+        when {
+            data.vehicles.none { it.id == vehicleId } -> error("Vozidlo nebylo nalezeno.")
+            hasUpcomingRentals(data, vehicleId) ->
+                error("Vozidlo má probíhající nebo naplánovanou výpůjčku, nejde ho smazat.")
+            else -> ok(data.copy(vehicles = data.vehicles.filter { it.id != vehicleId }))
         }
     }
 

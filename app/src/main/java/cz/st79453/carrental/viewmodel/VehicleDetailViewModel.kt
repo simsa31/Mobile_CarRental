@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,7 +35,7 @@ data class ReservationForm(
     val withDriver: Boolean = false,
     val driverId: Int? = null
 ) {
-    // Datum + hodina složené do LocalDateTime (minuty jsou vždy 00, stejně jako v C#)
+    // Datum + hodina složené do LocalDateTime (minuty jsou vždy 00)
     val start: LocalDateTime get() = startDate.atTime(startHour, 0)
     val end: LocalDateTime get() = endDate.atTime(endHour, 0)
 
@@ -58,7 +60,8 @@ data class DetailUiState(
     val hours: Long = 0,
     val totalPrice: Double = 0.0,
     val busySlots: List<Rental> = emptyList(),           // probíhající a budoucí výpůjčky tohoto auta
-    val validationError: String? = null                  // null = formulář je v pořádku
+    val validationError: String? = null,                 // null = formulář je v pořádku
+    val isEditing: Boolean = false                       // true = upravujeme existující výpůjčku
 ) {
     val canReserve: Boolean get() = vehicle != null && validationError == null
 }
@@ -66,12 +69,14 @@ data class DetailUiState(
 // Jednorázové události pro Detail (nemají být součástí stavu, mají se stát jen jednou)
 sealed interface DetailEvent {
     data class Error(val message: String) : DetailEvent
-    data object Reserved : DetailEvent
+    data object Saved : DetailEvent   // rezervace vytvořena nebo upravena
 }
 
-// ViewModel obrazovky Detail vozidla.
-// Každé otevření detailu dostane vlastní instanci (je navázaná na položku v navigaci),
-// takže formulář začíná vždy čistý a po otočení displeje se neztratí.
+// ViewModel obrazovky Detail vozidla s rezervačním formulářem.
+// Slouží pro dvě trasy:
+//  - "vehicle/{vehicleId}"      = nová rezervace vybraného vozidla,
+//  - "rental_edit/{rentalId}"   = úprava existující nadcházející výpůjčky (termín a řidič).
+// Každé otevření dostane vlastní instanci (je navázaná na položku v navigaci).
 class VehicleDetailViewModel(
     application: Application,
     savedStateHandle: SavedStateHandle
@@ -79,10 +84,13 @@ class VehicleDetailViewModel(
 
     private val repository = getApplication<CarRentalApplication>().repository
 
-    // Argument z trasy "vehicle/{vehicleId}" – Navigation ho sám vloží do SavedStateHandle
-    private val vehicleId: Int = savedStateHandle.get<Int>(VEHICLE_ID_ARG) ?: 0
+    // Argumenty z trasy – Navigation je sám vloží do SavedStateHandle.
+    // Každá trasa má jen jeden z nich, druhý je null.
+    private val vehicleIdArg: Int? = savedStateHandle.get<Int>(VEHICLE_ID_ARG)
+    private val editedRentalId: Int? = savedStateHandle.get<Int>(RENTAL_ID_ARG)
 
-    private val form = MutableStateFlow(ReservationForm.default())
+    // null = formulář ještě není připravený (při úpravě čekáme na načtení výpůjčky)
+    private val form = MutableStateFlow(if (editedRentalId == null) ReservationForm.default() else null)
 
     // Stav se přepočítá při každé změně dat nebo formuláře (živá cena a kontrola kolizí)
     val uiState: StateFlow<DetailUiState> =
@@ -93,18 +101,46 @@ class VehicleDetailViewModel(
     private val eventChannel = Channel<DetailEvent>(Channel.BUFFERED)
     val events: Flow<DetailEvent> = eventChannel.receiveAsFlow()
 
-    private fun buildState(data: AppData?, form: ReservationForm): DetailUiState {
-        if (data == null) return DetailUiState(isLoading = true, form = form)
+    init {
+        // Při úpravě předvyplníme formulář hodnotami z výpůjčky, jakmile jsou data načtená
+        if (editedRentalId != null) {
+            viewModelScope.launch {
+                val data = repository.data.filterNotNull().first()
+                val rental = data.rentals.find { it.id == editedRentalId }
+                form.value = if (rental == null) {
+                    ReservationForm.default()
+                } else {
+                    ReservationForm(
+                        startDate = rental.startDateTime.toLocalDate(),
+                        startHour = rental.startDateTime.hour,
+                        endDate = rental.endDateTime.toLocalDate(),
+                        endHour = rental.endDateTime.hour,
+                        withDriver = rental.driverId != null,
+                        driverId = rental.driverId
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildState(data: AppData?, form: ReservationForm?): DetailUiState {
+        if (data == null || form == null) return DetailUiState(isLoading = true)
+
+        // Při úpravě zjistíme vozidlo z výpůjčky, jinak z argumentu trasy
+        val vehicleId = editedRentalId
+            ?.let { id -> data.rentals.find { it.id == id }?.vehicleId }
+            ?: vehicleIdArg
         val vehicle = data.vehicles.find { it.id == vehicleId }
-            ?: return DetailUiState(isLoading = false, form = form)
+            ?: return DetailUiState(isLoading = false, form = form, isEditing = editedRentalId != null)
 
         val start = form.start
         val end = form.end
         val now = LocalDateTime.now()
         val isRangeValid = end > start
 
+        // editedRentalId se při kontrole kolizí ignoruje – výpůjčka nesmí kolidovat sama se sebou
         val drivers = if (isRangeValid) {
-            repository.availableDrivers(data, start, end).sortedByDescending { it.averageRating }
+            repository.availableDrivers(data, start, end, editedRentalId).sortedByDescending { it.averageRating }
         } else {
             emptyList()
         }
@@ -115,7 +151,7 @@ class VehicleDetailViewModel(
         val error = when {
             !isRangeValid -> "Konec výpůjčky musí být po začátku."
             start < now.truncatedTo(ChronoUnit.HOURS) -> "Začátek výpůjčky nemůže být v minulosti."
-            !repository.isVehicleAvailable(data, vehicle.id, start, end) ->
+            !repository.isVehicleAvailable(data, vehicle.id, start, end, editedRentalId) ->
                 "Vozidlo je v tomto termínu již rezervované."
             form.withDriver && drivers.isEmpty() -> "V tomto termínu není volný žádný řidič."
             form.withDriver && selectedDriver == null -> "Vyberte řidiče."
@@ -131,19 +167,27 @@ class VehicleDetailViewModel(
             selectedDriver = selectedDriver,
             hours = if (isRangeValid) Duration.between(start, end).toHours() else 0,
             totalPrice = if (isRangeValid) repository.calculatePrice(vehicle, selectedDriver, start, end) else 0.0,
+            // upravovanou výpůjčku mezi obsazenými termíny neukazujeme
             busySlots = data.rentals
-                .filter { it.vehicleId == vehicle.id && it.endDateTime > now }
+                .filter { it.vehicleId == vehicle.id && it.endDateTime > now && it.id != editedRentalId }
                 .sortedBy { it.startDateTime },
-            validationError = error
+            validationError = error,
+            isEditing = editedRentalId != null
         )
     }
 
     // ---------- Události z UI ----------
 
+    // Pomocná funkce: změní formulář, pokud už je připravený
+    private fun changeForm(change: (ReservationForm) -> ReservationForm) {
+        val current = form.value ?: return
+        form.value = change(current)
+    }
+
     // Při změně začátku posuneme konec, pokud by byl před začátkem (pohodlnější vyplňování)
-    private fun updateStart(change: (ReservationForm) -> ReservationForm) {
-        val changed = change(form.value)
-        form.value = if (changed.end <= changed.start) {
+    private fun updateStart(change: (ReservationForm) -> ReservationForm) = changeForm { current ->
+        val changed = change(current)
+        if (changed.end <= changed.start) {
             val newEnd = changed.start.plusHours(2)
             changed.copy(endDate = newEnd.toLocalDate(), endHour = newEnd.hour)
         } else {
@@ -154,44 +198,37 @@ class VehicleDetailViewModel(
     fun onStartDateChange(date: LocalDate) = updateStart { it.copy(startDate = date) }
     fun onStartHourChange(hour: Int) = updateStart { it.copy(startHour = hour) }
 
-    fun onEndDateChange(date: LocalDate) {
-        form.value = form.value.copy(endDate = date)
+    fun onEndDateChange(date: LocalDate) = changeForm { it.copy(endDate = date) }
+    fun onEndHourChange(hour: Int) = changeForm { it.copy(endHour = hour) }
+
+    fun onWithDriverChange(withDriver: Boolean) = changeForm {
+        it.copy(withDriver = withDriver, driverId = if (withDriver) it.driverId else null)
     }
 
-    fun onEndHourChange(hour: Int) {
-        form.value = form.value.copy(endHour = hour)
-    }
+    fun onDriverSelected(driverId: Int) = changeForm { it.copy(driverId = driverId) }
 
-    fun onWithDriverChange(withDriver: Boolean) {
-        form.value = form.value.copy(
-            withDriver = withDriver,
-            driverId = if (withDriver) form.value.driverId else null
-        )
-    }
+    // Uložení – nová rezervace, nebo úprava existující. Repository vše ještě jednou zkontroluje.
+    fun save() {
+        val current = form.value ?: return
+        val vehicleId = uiState.value.vehicle?.id ?: return
+        val driverId = if (current.withDriver) current.driverId else null
 
-    fun onDriverSelected(driverId: Int) {
-        form.value = form.value.copy(driverId = driverId)
-    }
-
-    // Odeslání rezervace – repository vše ještě jednou zkontroluje a uloží do JSONu
-    fun reserve() {
-        val current = form.value
         viewModelScope.launch {
-            val result = repository.createRental(
-                vehicleId = vehicleId,
-                driverId = if (current.withDriver) current.driverId else null,
-                start = current.start,
-                end = current.end
-            )
+            val result = if (editedRentalId == null) {
+                repository.createRental(vehicleId, driverId, current.start, current.end)
+            } else {
+                repository.updateRental(editedRentalId, driverId, current.start, current.end)
+            }
             when (result) {
-                OperationResult.Success -> eventChannel.send(DetailEvent.Reserved)
+                OperationResult.Success -> eventChannel.send(DetailEvent.Saved)
                 is OperationResult.Error -> eventChannel.send(DetailEvent.Error(result.message))
             }
         }
     }
 
     companion object {
-        // Název argumentu v trase – používá ho i AppNavigation
+        // Názvy argumentů v trasách – používá je i AppNavigation
         const val VEHICLE_ID_ARG = "vehicleId"
+        const val RENTAL_ID_ARG = "rentalId"
     }
 }

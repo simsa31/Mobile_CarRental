@@ -55,7 +55,10 @@ import cz.st79453.carrental.viewmodel.RentalsViewModel
 
 // Obrazovka Moje výpůjčky: filtr, seznam a dialog s detailem výpůjčky
 @Composable
-fun RentalsScreen(viewModel: RentalsViewModel = viewModel()) {
+fun RentalsScreen(
+    onEditRental: (Int) -> Unit,
+    viewModel: RentalsViewModel = viewModel()
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -118,6 +121,10 @@ fun RentalsScreen(viewModel: RentalsViewModel = viewModel()) {
             item = item,
             onDismiss = viewModel::onDismissDetail,
             onCancel = { viewModel.cancelRental(item.rental.id) },
+            onEdit = {
+                viewModel.onDismissDetail()   // dialog zavřeme, ať tu nezůstane po návratu
+                onEditRental(item.rental.id)
+            },
             onRate = { stars -> viewModel.rateDriver(item.rental.id, stars) }
         )
     }
@@ -232,6 +239,7 @@ private fun RentalDetailDialog(
     item: RentalItem,
     onDismiss: () -> Unit,
     onCancel: () -> Unit,
+    onEdit: () -> Unit,
     onRate: (Int) -> Unit
 ) {
     val rental = item.rental
@@ -268,10 +276,13 @@ private fun RentalDetailDialog(
                 item.canRate -> TextButton(onClick = { onRate(stars) }, enabled = stars > 0) {
                     Text("Odeslat hodnocení")
                 }
-                item.canCancel -> TextButton(onClick = { confirmCancel = true }) {
-                    Text("Zrušit rezervaci", color = MaterialTheme.colorScheme.error)
+                // Nadcházející výpůjčku jde upravit i zrušit – dvě tlačítka vedle sebe
+                item.canCancel -> Row {
+                    TextButton(onClick = { confirmCancel = true }) {
+                        Text("Zrušit", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = onEdit) { Text("Upravit") }
                 }
-                else -> TextButton(onClick = onDismiss) { Text("Zavřít") }
             }
         },
         dismissButton = {
