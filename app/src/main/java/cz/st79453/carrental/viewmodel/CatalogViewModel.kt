@@ -24,7 +24,10 @@ data class CatalogUiState(
     val categories: List<String> = emptyList(),
     val searchQuery: String = "",
     val selectedCategory: String? = null   // null = všechny kategorie
-)
+) {
+    // true = seznam je zúžený hledáním nebo kategorií (prázdný výsledek pak jde „zrušit“)
+    val hasActiveFilter: Boolean get() = searchQuery.isNotBlank() || selectedCategory != null
+}
 
 // ViewModel obrazovky Katalog: vyhledávání a filtr podle kategorie
 class CatalogViewModel(application: Application) : AndroidViewModel(application) {
@@ -72,5 +75,11 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
     // Opětovné kliknutí na vybranou kategorii filtr zruší
     fun onCategorySelected(category: String?) {
         selectedCategory.value = if (selectedCategory.value == category) null else category
+    }
+
+    // Tlačítko „Zrušit filtry“ v prázdném stavu
+    fun clearFilters() {
+        searchQuery.value = ""
+        selectedCategory.value = null
     }
 }

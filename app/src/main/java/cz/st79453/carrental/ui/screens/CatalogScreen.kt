@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -42,6 +43,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.st79453.carrental.data.DataSeeder
+import cz.st79453.carrental.ui.components.EmptyState
 import cz.st79453.carrental.ui.theme.CarRentalAppTheme
 import cz.st79453.carrental.viewmodel.CatalogUiState
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +62,7 @@ fun CatalogScreen(
         state = state,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onCategorySelected = viewModel::onCategorySelected,
+        onClearFilters = viewModel::clearFilters,
         onVehicleClick = onVehicleClick
     )
 }
@@ -70,6 +73,7 @@ fun CatalogContent(
     state: CatalogUiState,
     onSearchQueryChange: (String) -> Unit,
     onCategorySelected: (String?) -> Unit,
+    onClearFilters: () -> Unit,
     onVehicleClick: (Int) -> Unit
 ) {
     Column(
@@ -126,9 +130,21 @@ fun CatalogContent(
                 CircularProgressIndicator()
             }
 
-            state.vehicles.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Žádné vozidlo neodpovídá hledání.")
-            }
+            // Prázdný výsledek kvůli filtru – nabídneme jeho zrušení
+            state.vehicles.isEmpty() && state.hasActiveFilter -> EmptyState(
+                icon = Icons.Filled.SearchOff,
+                title = "Žádné vozidlo neodpovídá hledání",
+                message = "Zkuste jiný text nebo jinou kategorii.",
+                actionLabel = "Zrušit filtry",
+                onAction = onClearFilters
+            )
+
+            // V katalogu není vůbec nic (např. po smazání všech vozidel)
+            state.vehicles.isEmpty() -> EmptyState(
+                icon = Icons.Filled.DirectionsCar,
+                title = "V katalogu zatím nejsou žádná vozidla",
+                message = "Vozidla přidáte v Profilu v části Správa vozidel."
+            )
 
             else -> VehicleGrid(state.vehicles, onVehicleClick)
         }
@@ -223,6 +239,7 @@ private fun CatalogPreview() {
             ),
             onSearchQueryChange = {},
             onCategorySelected = {},
+            onClearFilters = {},
             onVehicleClick = {}
         )
     }

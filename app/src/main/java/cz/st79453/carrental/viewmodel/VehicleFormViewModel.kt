@@ -44,7 +44,9 @@ data class VehicleFormUiState(
     val isEditing: Boolean = false,                      // false = nové vozidlo, true = úprava
     val form: VehicleForm = VehicleForm(),
     val errors: VehicleFormErrors = VehicleFormErrors(),
-    val existingCategories: List<String> = emptyList()   // nabídka pro rychlé vyplnění kategorie
+    val existingCategories: List<String> = emptyList(),  // nabídka pro rychlé vyplnění kategorie
+    val isSaving: Boolean = false,                       // true = právě se ukládá
+    val hasChanges: Boolean = false                      // true = formulář se liší od původních hodnot
 )
 
 sealed interface VehicleFormEvent {
@@ -67,15 +69,21 @@ class VehicleFormViewModel(
     // null = formulář ještě není připravený (při úpravě čekáme na načtení vozidla)
     private val form = MutableStateFlow(if (editedVehicleId == null) VehicleForm() else null)
     private val errors = MutableStateFlow(VehicleFormErrors())
+    private val isSaving = MutableStateFlow(false)
+
+    // Hodnoty, se kterými formulář začínal – podle nich poznáme neuložené změny
+    private var initialForm: VehicleForm? = if (editedVehicleId == null) VehicleForm() else null
 
     val uiState: StateFlow<VehicleFormUiState> =
-        combine(repository.data, form, errors) { data, form, errors ->
+        combine(repository.data, form, errors, isSaving) { data, form, errors, saving ->
             VehicleFormUiState(
                 isLoading = form == null,
                 isEditing = editedVehicleId != null,
                 form = form ?: VehicleForm(),
                 errors = errors,
-                existingCategories = data?.vehicles?.map { it.category }?.distinct()?.sorted().orEmpty()
+                existingCategories = data?.vehicles?.map { it.category }?.distinct()?.sorted().orEmpty(),
+                isSaving = saving,
+                hasChanges = form != null && form != initialForm
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VehicleFormUiState(isLoading = true))
 
@@ -88,7 +96,7 @@ class VehicleFormViewModel(
             viewModelScope.launch {
                 val data = repository.data.filterNotNull().first()
                 val vehicle = data.vehicles.find { it.id == editedVehicleId }
-                form.value = if (vehicle == null) {
+                val loaded = if (vehicle == null) {
                     VehicleForm()
                 } else {
                     VehicleForm(
@@ -104,6 +112,8 @@ class VehicleFormViewModel(
                         }
                     )
                 }
+                initialForm = loaded   // musí být nastavené dřív než form, aby hasChanges vyšlo false
+                form.value = loaded
             }
         }
     }
@@ -138,12 +148,14 @@ class VehicleFormViewModel(
 
     fun save() {
         val current = form.value ?: return
+        if (isSaving.value) return   // ukládání už běží (dvojí klepnutí)
         val fieldErrors = validate(current)
         if (fieldErrors.hasAny) {
             errors.value = fieldErrors
             return
         }
 
+        isSaving.value = true
         viewModelScope.launch {
             val rate = parseRate(current.hourRate)
             val result = if (editedVehicleId == null) {
@@ -154,9 +166,13 @@ class VehicleFormViewModel(
                 )
             }
             when (result) {
+                // Po úspěchu isSaving necháme true – obrazovka se zavře a druhé klepnutí už nic neudělá
                 OperationResult.Success -> eventChannel.send(VehicleFormEvent.Saved)
                 // např. „Vozidlo s touto SPZ už existuje.“ – to umí poznat jen repository
-                is OperationResult.Error -> eventChannel.send(VehicleFormEvent.Error(result.message))
+                is OperationResult.Error -> {
+                    isSaving.value = false
+                    eventChannel.send(VehicleFormEvent.Error(result.message))
+                }
             }
         }
     }

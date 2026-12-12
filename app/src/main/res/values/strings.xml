@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">CarRentalApp</string>
+    <!-- Název aplikace pod ikonou v telefonu -->
+    <string name="app_name">Autopůjčovna</string>
 </resources>

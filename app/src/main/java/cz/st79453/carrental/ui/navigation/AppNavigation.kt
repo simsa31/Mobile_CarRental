@@ -135,7 +135,11 @@ fun AppNavigation() {
                     )
                 }
                 composable(AppRoute.RENTALS.route) {
-                    RentalsScreen(onEditRental = { rentalId -> navController.navigate(rentalEditRoute(rentalId)) })
+                    RentalsScreen(
+                        onEditRental = { rentalId -> navController.navigate(rentalEditRoute(rentalId)) },
+                        // Prázdný stav „Přejít do katalogu“ – stejné přepnutí jako klepnutí na záložku
+                        onBrowseCatalog = { navigateTo(AppRoute.CATALOG) }
+                    )
                 }
                 composable(AppRoute.PROFILE.route) {
                     ProfileScreen(onManageVehicles = { navController.navigate(MANAGE_VEHICLES_ROUTE) })
@@ -169,7 +173,15 @@ fun AppNavigation() {
                     arguments = listOf(navArgument(VEHICLE_ID_ARG) { type = NavType.IntType })
                 ) {
                     // vehicleId si přečte VehicleDetailViewModel sám ze SavedStateHandle
-                    VehicleDetailScreen(onBack = { navController.popBackStack() })
+                    VehicleDetailScreen(
+                        onBack = { navController.popBackStack() },
+                        onShowRentals = {
+                            // Nejdřív zavřeme detail, ať se po návratu do Katalogu znovu neotevře,
+                            // a pak přepneme záložku na Výpůjčky
+                            navController.popBackStack()
+                            navigateTo(AppRoute.RENTALS)
+                        }
+                    )
                 }
             }
         }

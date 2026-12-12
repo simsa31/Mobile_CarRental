@@ -61,9 +61,11 @@ data class DetailUiState(
     val totalPrice: Double = 0.0,
     val busySlots: List<Rental> = emptyList(),           // probíhající a budoucí výpůjčky tohoto auta
     val validationError: String? = null,                 // null = formulář je v pořádku
-    val isEditing: Boolean = false                       // true = upravujeme existující výpůjčku
+    val isEditing: Boolean = false,                      // true = upravujeme existující výpůjčku
+    val isSaving: Boolean = false                        // true = právě se ukládá (tlačítko je zablokované)
 ) {
-    val canReserve: Boolean get() = vehicle != null && validationError == null
+    // Při ukládání tlačítko zablokujeme, aby dvojí klepnutí nevytvořilo dvě rezervace
+    val canReserve: Boolean get() = vehicle != null && validationError == null && !isSaving
 }
 
 // Jednorázové události pro Detail (nemají být součástí stavu, mají se stát jen jednou)
@@ -92,9 +94,14 @@ class VehicleDetailViewModel(
     // null = formulář ještě není připravený (při úpravě čekáme na načtení výpůjčky)
     private val form = MutableStateFlow(if (editedRentalId == null) ReservationForm.default() else null)
 
+    // true = čekáme na uložení do JSONu
+    private val isSaving = MutableStateFlow(false)
+
     // Stav se přepočítá při každé změně dat nebo formuláře (živá cena a kontrola kolizí)
     val uiState: StateFlow<DetailUiState> =
-        combine(repository.data, form) { data, form -> buildState(data, form) }
+        combine(repository.data, form, isSaving) { data, form, saving ->
+            buildState(data, form).copy(isSaving = saving)
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
 
     // Channel = fronta událostí; každou událost obrazovka přečte právě jednou
@@ -211,8 +218,10 @@ class VehicleDetailViewModel(
     fun save() {
         val current = form.value ?: return
         val vehicleId = uiState.value.vehicle?.id ?: return
+        if (isSaving.value) return   // ukládání už běží (dvojí klepnutí)
         val driverId = if (current.withDriver) current.driverId else null
 
+        isSaving.value = true
         viewModelScope.launch {
             val result = if (editedRentalId == null) {
                 repository.createRental(vehicleId, driverId, current.start, current.end)
@@ -220,8 +229,12 @@ class VehicleDetailViewModel(
                 repository.updateRental(editedRentalId, driverId, current.start, current.end)
             }
             when (result) {
+                // Po úspěchu necháme isSaving = true – obrazovka se stejně zavře
                 OperationResult.Success -> eventChannel.send(DetailEvent.Saved)
-                is OperationResult.Error -> eventChannel.send(DetailEvent.Error(result.message))
+                is OperationResult.Error -> {
+                    isSaving.value = false   // chyba – uživatel může termín upravit a zkusit znovu
+                    eventChannel.send(DetailEvent.Error(result.message))
+                }
             }
         }
     }

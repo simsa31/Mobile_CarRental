@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cz.st79453.carrental.ui.components.EmptyState
 import cz.st79453.carrental.ui.formatRate
 import cz.st79453.carrental.viewmodel.ManageVehiclesViewModel
 import cz.st79453.carrental.viewmodel.ManagedVehicle
@@ -88,6 +90,16 @@ fun ManageVehiclesScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+        } else if (state.vehicles.isEmpty()) {
+            // Všechna vozidla jsou smazaná – místo prázdné obrazovky nabídneme přidání
+            EmptyState(
+                icon = Icons.Filled.DirectionsCar,
+                title = "Zatím tu nejsou žádná vozidla",
+                message = "Přidejte první vozidlo, aby se zobrazilo v katalogu.",
+                actionLabel = "Přidat vozidlo",
+                onAction = onAddVehicle,
+                modifier = Modifier.padding(padding)
+            )
         } else {
             LazyColumn(
                 modifier = Modifier

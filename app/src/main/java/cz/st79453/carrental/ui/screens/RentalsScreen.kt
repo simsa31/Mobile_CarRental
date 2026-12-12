@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.st79453.carrental.model.RentalStatus
+import cz.st79453.carrental.ui.components.EmptyState
 import cz.st79453.carrental.ui.formatDateTime
 import cz.st79453.carrental.ui.formatPrice
 import cz.st79453.carrental.viewmodel.RentalFilter
@@ -57,6 +60,7 @@ import cz.st79453.carrental.viewmodel.RentalsViewModel
 @Composable
 fun RentalsScreen(
     onEditRental: (Int) -> Unit,
+    onBrowseCatalog: () -> Unit,
     viewModel: RentalsViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -103,12 +107,20 @@ fun RentalsScreen(
                     CircularProgressIndicator()
                 }
 
-                state.rentals.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (state.filter == RentalFilter.CURRENT) "Nemáte žádné aktivní ani nadcházející výpůjčky."
-                        else "Zatím nemáte žádné ukončené výpůjčky."
-                    )
-                }
+                // Žádná aktivní výpůjčka – rovnou nabídneme cestu do katalogu
+                state.rentals.isEmpty() && state.filter == RentalFilter.CURRENT -> EmptyState(
+                    icon = Icons.Filled.EventAvailable,
+                    title = "Nemáte žádné aktivní ani nadcházející výpůjčky",
+                    message = "Vyberte si auto v katalogu a zarezervujte termín.",
+                    actionLabel = "Přejít do katalogu",
+                    onAction = onBrowseCatalog
+                )
+
+                state.rentals.isEmpty() -> EmptyState(
+                    icon = Icons.Filled.History,
+                    title = "Zatím nemáte žádné ukončené výpůjčky",
+                    message = "Po skončení výpůjčky ji najdete tady a můžete ohodnotit řidiče."
+                )
 
                 else -> RentalGrid(state.rentals, onRentalClick = viewModel::onRentalClick)
             }
@@ -283,6 +295,8 @@ private fun RentalDetailDialog(
                     }
                     TextButton(onClick = onEdit) { Text("Upravit") }
                 }
+                // Probíhající nebo už vyřízená výpůjčka – jen tlačítko Zavřít (jinak by dialog neměl žádné tlačítko)
+                else -> TextButton(onClick = onDismiss) { Text("Zavřít") }
             }
         },
         dismissButton = {

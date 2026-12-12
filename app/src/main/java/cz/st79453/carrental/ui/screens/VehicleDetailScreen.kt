@@ -78,6 +78,8 @@ import java.time.ZoneOffset
 @Composable
 fun VehicleDetailScreen(
     onBack: () -> Unit,
+    // Po nové rezervaci jde z dialogu rovnou přejít do záložky Výpůjčky
+    onShowRentals: () -> Unit = onBack,
     // ViewModel si vehicleId přečte sám z argumentu navigace (SavedStateHandle)
     viewModel: VehicleDetailViewModel = viewModel()
 ) {
@@ -152,6 +154,15 @@ fun VehicleDetailScreen(
                     showSuccessDialog = false
                     onBack()
                 }) { Text("OK") }
+            },
+            // U nové rezervace nabídneme zkratku do Výpůjček (při úpravě tam uživatel už je)
+            dismissButton = if (state.isEditing) null else {
+                {
+                    TextButton(onClick = {
+                        showSuccessDialog = false
+                        onShowRentals()
+                    }) { Text("Moje výpůjčky") }
+                }
             }
         )
     }
@@ -245,7 +256,12 @@ private fun DetailContent(
             enabled = state.canReserve,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (state.isEditing) "Uložit změny" else "Rezervovat")
+            // Během ukládání malé kolečko místo textu
+            if (state.isSaving) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Text(if (state.isEditing) "Uložit změny" else "Rezervovat")
+            }
         }
     }
 }
